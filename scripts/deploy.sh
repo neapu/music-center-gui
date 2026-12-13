@@ -193,18 +193,26 @@ check_environment() {
   fi
 }
 
-resolve_latest_version() {
-  if [[ "$VERSION" != "latest" ]]; then
-    return 0
-  fi
-  info "查询最新 Release 版本（源: ${SOURCE}，仓库: ${REPO}）"
-  local api_url json tag
+RELEASE_JSON=""
+RESOLVED_TAR_URL=""
+RESOLVED_SHA_URL=""
+
+fetch_release_metadata() {
+  local api_url
   case "$SOURCE" in
     github)
-      api_url="https://api.github.com/repos/${REPO}/releases/latest"
+      if [[ "$VERSION" == "latest" ]]; then
+        api_url="https://api.github.com/repos/${REPO}/releases/latest"
+      else
+        api_url="https://api.github.com/repos/${REPO}/releases/tags/${VERSION}"
+      fi
       ;;
     gitee)
-      api_url="https://gitee.com/api/v5/repos/${REPO}/releases/latest"
+      if [[ "$VERSION" == "latest" ]]; then
+        api_url="https://gitee.com/api/v5/repos/${REPO}/releases/latest"
+      else
+        api_url="https://gitee.com/api/v5/repos/${REPO}/releases/tags/${VERSION}"
+      fi
       ;;
     *)
       err "不支持的托管源: ${SOURCE}（仅支持 github 或 gitee）"
@@ -212,17 +220,40 @@ resolve_latest_version() {
       ;;
   esac
 
-  json="$(curl -fsSL "$api_url")" || {
-    err "无法从 ${api_url} 获取最新 Release 信息，请检查网络或通过 --version 显式指定版本号。"
-    exit 1
-  }
-  tag="$(printf '%s' "$json" | sed -n 's/.*"tag_name"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -n 1)"
-  if [[ -z "$tag" ]]; then
+  info "查询 Release 信息（源: ${SOURCE}，仓库: ${REPO}，版本: ${VERSION}）"
+  RELEASE_JSON="$(curl -fsSL "$api_url" 2>/dev/null || true)"
+  if [[ -z "$RELEASE_JSON" ]]; then
+    if [[ "$VERSION" == "latest" ]]; then
+      err "无法从 ${api_url} 获取最新 Release 信息，请检查网络或通过 --version 显式指定版本号。"
+      exit 1
+    fi
+    warn "无法读取 Release API，将按约定文件名直接拼接下载地址。"
+    return 0
+  fi
+
+  local tag
+  tag="$(printf '%s' "$RELEASE_JSON" | grep -oE '"tag_name"[[:space:]]*:[[:space:]]*"[^"]*"' | head -n 1 | sed -E 's/.*"tag_name"[[:space:]]*:[[:space:]]*"([^"]*)"/\1/')"
+  if [[ -n "$tag" ]]; then
+    VERSION="$tag"
+    echo "  匹配 Release 版本: ${VERSION}"
+  elif [[ "$VERSION" == "latest" ]]; then
     err "解析最新 Release tag_name 失败，请通过 --version 显式指定版本号。"
     exit 1
   fi
-  VERSION="$tag"
-  echo "  检测到最新版本: ${VERSION}"
+
+  # Auto-discover aarch64 tarball & sha256 asset URLs regardless of exact filename
+  local urls
+  urls="$(printf '%s' "$RELEASE_JSON" | grep -oE '"browser_download_url"[[:space:]]*:[[:space:]]*"[^"]*"' | sed -E 's/.*"browser_download_url"[[:space:]]*:[[:space:]]*"([^"]*)"/\1/')"
+  RESOLVED_TAR_URL="$(printf '%s\n' "$urls" | grep -E 'linux-aarch64\.tar\.gz$' | head -n 1 || true)"
+  if [[ -z "$RESOLVED_TAR_URL" ]]; then
+    RESOLVED_TAR_URL="$(printf '%s\n' "$urls" | grep -E '\.tar\.gz$' | head -n 1 || true)"
+  fi
+  if [[ -n "$RESOLVED_TAR_URL" ]]; then
+    RESOLVED_SHA_URL="$(printf '%s\n' "$urls" | grep -F "${RESOLVED_TAR_URL}.sha256" | head -n 1 || true)"
+    if [[ -z "$RESOLVED_SHA_URL" ]]; then
+      RESOLVED_SHA_URL="$(printf '%s\n' "$urls" | grep -E '\.sha256$' | head -n 1 || true)"
+    fi
+  fi
 }
 
 fetch_and_verify_tarball() {
@@ -250,27 +281,35 @@ fetch_and_verify_tarball() {
       fi
     fi
   else
-    resolve_latest_version
-    local file_name="music-center-gui-${VERSION}-linux-aarch64.tar.gz"
-    local base_dl
-    case "$SOURCE" in
-      github)
-        base_dl="https://github.com/${REPO}/releases/download/${VERSION}"
-        ;;
-      gitee)
-        base_dl="https://gitee.com/${REPO}/releases/download/${VERSION}"
-        ;;
-      *)
-        err "不支持的托管源: ${SOURCE}（仅支持 github 或 gitee）"
-        exit 1
-        ;;
-    esac
+    fetch_release_metadata
+    local tar_url="$RESOLVED_TAR_URL"
+    local sha_url="$RESOLVED_SHA_URL"
 
+    if [[ -z "$tar_url" ]]; then
+      local fallback_name="music-center-gui-${VERSION}-linux-aarch64.tar.gz"
+      local base_dl
+      case "$SOURCE" in
+        github) base_dl="https://github.com/${REPO}/releases/download/${VERSION}" ;;
+        gitee)  base_dl="https://gitee.com/${REPO}/releases/download/${VERSION}" ;;
+      esac
+      tar_url="${base_dl}/${fallback_name}"
+      sha_url="${base_dl}/${fallback_name}.sha256"
+    fi
+
+    local file_name
+    file_name="$(basename "$tar_url")"
     info "下载预编译包 ${file_name}"
+    echo "  URL: ${tar_url}"
     local_tar="${work_tmp}/${file_name}"
-    local_sha="${work_tmp}/${file_name}.sha256"
-    curl -fSL --progress-bar -o "$local_tar" "${base_dl}/${file_name}"
-    curl -fsSL -o "$local_sha" "${base_dl}/${file_name}.sha256"
+    curl -fSL --progress-bar -o "$local_tar" "$tar_url"
+
+    if [[ -n "$sha_url" ]]; then
+      local_sha="${work_tmp}/${file_name}.sha256"
+      if ! curl -fsSL -o "$local_sha" "$sha_url" 2>/dev/null; then
+        rm -f "$local_sha"
+        local_sha=""
+      fi
+    fi
   fi
 
   if [[ -n "$local_sha" && -f "$local_sha" ]]; then
