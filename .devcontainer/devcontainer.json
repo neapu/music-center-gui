@@ -1,0 +1,40 @@
+{
+    "name": "rpi-media development",
+    "build": {
+        "dockerfile": "Dockerfile"
+    },
+    "containerUser": "vscode",
+    "remoteUser": "vscode",
+    "updateRemoteUserUID": true,
+    "containerEnv": {
+        "XDG_RUNTIME_DIR": "/tmp/xdg",
+        "WAYLAND_DISPLAY": "wayland-0",
+        "DISPLAY": ":0",
+        "XAUTHORITY": "/tmp/.Xauthority",
+        "NVIDIA_VISIBLE_DEVICES": "all",
+        "NVIDIA_DRIVER_CAPABILITIES": "graphics,compute,utility,display",
+        "__GLX_VENDOR_LIBRARY_NAME": "nvidia",
+        "http_proxy": "http://192.168.6.2:7893",
+        "https_proxy": "http://192.168.6.2:7893",
+        "no_proxy": "localhost,127.0.0.1,::1,192.168.*,*.cn,*.neapu.com"
+    },
+    "mounts": [
+        "source=${localEnv:XDG_RUNTIME_DIR}/${localEnv:WAYLAND_DISPLAY},target=/tmp/xdg/wayland-0,type=bind",
+        "source=/tmp/.X11-unix,target=/tmp/.X11-unix,type=bind",
+        "source=${localEnv:XAUTHORITY},target=/tmp/.Xauthority,type=bind",
+        "source=${localEnv:HOME}/.ssh/id_ed25519,target=/home/vscode/.ssh/id_ed25519,type=bind,readonly"
+    ],
+    "customizations": {
+        "vscode": {
+            "extensions": [
+                "ms-vscode.cpptools",
+                "ms-vscode.cmake-tools",
+                "ms-vscode.cpp-devtools",
+                "ms-python.python",
+                "theqtcompany.qt-qml",
+                "theqtcompany.qt-core",
+                "vue.volar"
+            ]
+        }
+    }
+}

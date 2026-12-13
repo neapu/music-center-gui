@@ -1,0 +1,39 @@
+{
+    "version": 3,
+    "configurePresets": [
+        {
+            "name": "host",
+            "displayName": "Host Release",
+            "generator": "Ninja",
+            "binaryDir": "${sourceDir}/build-vscode",
+            "cacheVariables": {
+                "CMAKE_BUILD_TYPE": "Release",
+                "CMAKE_RUNTIME_OUTPUT_DIRECTORY": "${sourceDir}/host_bin",
+                "CMAKE_LIBRARY_OUTPUT_DIRECTORY": "${sourceDir}/host_bin",
+                "CMAKE_PREFIX_PATH": "${sourceDir}/qt/current/host/lib/cmake"
+            }
+        },
+        {
+            "name": "rpi",
+            "displayName": "Raspberry Pi Aarch64 Release",
+            "generator": "Ninja",
+            "binaryDir": "${sourceDir}/build-rpi",
+            "toolchainFile": "${sourceDir}/qt/current/aarch64/lib/cmake/Qt6/qt.toolchain.cmake",
+            "cacheVariables": {
+                "CMAKE_BUILD_TYPE": "Release",
+                "CMAKE_RUNTIME_OUTPUT_DIRECTORY": "${sourceDir}/rpi_bin",
+                "CMAKE_LIBRARY_OUTPUT_DIRECTORY": "${sourceDir}/rpi_bin"
+            }
+        }
+    ],
+    "buildPresets": [
+        {
+            "name": "host-release",
+            "configurePreset": "host"
+        },
+        {
+            "name": "rpi-release",
+            "configurePreset": "rpi"
+        }
+    ]
+}
