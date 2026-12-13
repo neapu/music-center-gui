@@ -6,13 +6,13 @@ import QtQuick
 Window {
     id: window
     visible: true
+    width: 2560
+    height: 1440
 
     Item {
         id: rootContainer
-        width: 2560
-        height: 1440
         anchors.fill: parent
-        rotation: 90    // 屏幕默认竖屏显示，改为横屏
+        rotation: window.height > window.width ? 90 : 0
 
         Text {
             text: "Hello World"
