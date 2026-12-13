@@ -607,7 +607,10 @@ void MusicCenterController::onWsConnectedChanged(bool connected)
     m_wsConnected = connected;
     emit wsConnectedChanged();
     if (connected) {
-        refreshAll();
+        if (m_hasConnectedOnce && m_lastSyncRevision < 0) {
+            refreshAll();
+        }
+        m_hasConnectedOnce = true;
     }
 }
 
@@ -616,10 +619,27 @@ void MusicCenterController::onWsMessageReceived(const QJsonObject &msg)
     const QString type = msg.value(QStringLiteral("type")).toString();
     if (type == QStringLiteral("state")) {
         applyPlayerState(msg.value(QStringLiteral("data")).toObject());
+    } else if (type == QStringLiteral("sync_meta")) {
+        applySyncMeta(msg.value(QStringLiteral("data")).toObject());
     } else if (type == QStringLiteral("progress")) {
         applyProgress(msg.value(QStringLiteral("data")).toObject());
     } else if (type == QStringLiteral("cd_status")) {
         applyCdStatus(msg.value(QStringLiteral("data")).toObject());
+    } else if (type == QStringLiteral("music_created") || type == QStringLiteral("music_updated")) {
+        recordSyncRevision(msg);
+        applyMusicUpsert(msg.value(QStringLiteral("data")).toObject());
+    } else if (type == QStringLiteral("music_deleted")) {
+        recordSyncRevision(msg);
+        applyMusicDeleted(msg.value(QStringLiteral("data")).toObject());
+    } else if (type == QStringLiteral("playlist_created") || type == QStringLiteral("playlist_updated")) {
+        recordSyncRevision(msg);
+        applyPlaylistUpsert(msg.value(QStringLiteral("data")).toObject());
+    } else if (type == QStringLiteral("playlist_deleted")) {
+        recordSyncRevision(msg);
+        applyPlaylistDeleted(msg.value(QStringLiteral("data")).toObject());
+    } else if (type == QStringLiteral("background_created")) {
+        recordSyncRevision(msg);
+        applyBackgroundCreated(msg.value(QStringLiteral("data")).toObject());
     } else if (type == QStringLiteral("error")) {
         const QString errMsg = msg.value(QStringLiteral("message")).toString();
         if (!errMsg.isEmpty()) {
@@ -652,6 +672,198 @@ void MusicCenterController::applyPlayerState(const QJsonObject &data)
     emit playerStateChanged();
     emit progressChanged();
     updateActiveLyricIndex();
+}
+
+void MusicCenterController::recordSyncRevision(const QJsonObject &msg)
+{
+    const QJsonValue revVal = msg.value(QStringLiteral("revision"));
+    if (revVal.isDouble()) {
+        m_lastSyncRevision = static_cast<qint64>(revVal.toDouble());
+    }
+}
+
+void MusicCenterController::applySyncMeta(const QJsonObject &data)
+{
+    const QJsonValue revVal = data.value(QStringLiteral("revision"));
+    if (!revVal.isDouble()) {
+        return;
+    }
+    const qint64 revision = static_cast<qint64>(revVal.toDouble());
+    const qint64 prev = m_lastSyncRevision;
+    m_lastSyncRevision = revision;
+    if (prev >= 0 && prev != revision) {
+        refreshAll();
+    }
+}
+
+void MusicCenterController::applyMusicUpsert(const QJsonObject &data)
+{
+    const QString hash = data.value(QStringLiteral("hash")).toString();
+    if (hash.isEmpty()) {
+        return;
+    }
+
+    const QVariantMap item = enrichTrackMap(data);
+    m_libraryByHash.insert(hash, item);
+
+    bool found = false;
+    for (int i = 0; i < m_rawLibraryTracks.size(); ++i) {
+        if (m_rawLibraryTracks.at(i).toMap().value(QStringLiteral("hash")).toString() == hash) {
+            m_rawLibraryTracks[i] = item;
+            found = true;
+            break;
+        }
+    }
+    if (!found) {
+        m_rawLibraryTracks.prepend(item);
+    }
+
+    rebuildSortedLibrary();
+    rebuildQueueItems();
+    emit libraryChanged();
+
+    if (m_playerSource == QStringLiteral("library") &&
+        m_currentTrack.value(QStringLiteral("hash")).toString() == hash) {
+        QVariantMap merged = m_currentTrack;
+        for (auto it = item.constBegin(); it != item.constEnd(); ++it) {
+            merged.insert(it.key(), it.value());
+        }
+        if (!item.contains(QStringLiteral("lrc"))) {
+            merged.remove(QStringLiteral("lrc"));
+        }
+        if (!item.contains(QStringLiteral("cover"))) {
+            merged.remove(QStringLiteral("cover"));
+        }
+        m_currentTrack = merged;
+        syncCurrentCoverAndLyrics(false);
+        emit playerStateChanged();
+    }
+
+    bool activeChanged = false;
+    for (int i = 0; i < m_activePlaylistTracks.size(); ++i) {
+        if (m_activePlaylistTracks.at(i).toMap().value(QStringLiteral("hash")).toString() == hash) {
+            m_activePlaylistTracks[i] = item;
+            activeChanged = true;
+        }
+    }
+    if (activeChanged) {
+        emit activePlaylistChanged();
+    }
+}
+
+void MusicCenterController::applyMusicDeleted(const QJsonObject &data)
+{
+    const QString hash = data.value(QStringLiteral("hash")).toString();
+    if (hash.isEmpty()) {
+        return;
+    }
+
+    m_libraryByHash.remove(hash);
+    bool removed = false;
+    for (int i = m_rawLibraryTracks.size() - 1; i >= 0; --i) {
+        if (m_rawLibraryTracks.at(i).toMap().value(QStringLiteral("hash")).toString() == hash) {
+            m_rawLibraryTracks.removeAt(i);
+            removed = true;
+        }
+    }
+
+    if (removed) {
+        rebuildSortedLibrary();
+        rebuildQueueItems();
+        emit libraryChanged();
+    }
+}
+
+void MusicCenterController::applyPlaylistUpsert(const QJsonObject &data)
+{
+    const QString id = data.value(QStringLiteral("id")).toString();
+    if (id.isEmpty()) {
+        return;
+    }
+
+    QVariantMap summary = data.toVariantMap();
+    summary.remove(QStringLiteral("tracks"));
+    const QString coverFile = data.value(QStringLiteral("cover")).toString();
+    summary.insert(QStringLiteral("coverUrl"), m_config.coverUrl(coverFile));
+
+    bool found = false;
+    for (int i = 0; i < m_playlists.size(); ++i) {
+        if (m_playlists.at(i).toMap().value(QStringLiteral("id")).toString() == id) {
+            m_playlists[i] = summary;
+            found = true;
+            break;
+        }
+    }
+    if (!found) {
+        m_playlists.prepend(summary);
+    }
+    emit playlistsChanged();
+
+    if (m_activePlaylist.value(QStringLiteral("id")).toString() == id) {
+        QVariantMap detail = data.toVariantMap();
+        detail.insert(QStringLiteral("coverUrl"), m_config.coverUrl(coverFile));
+
+        QVariantList tracks;
+        const QJsonArray arr = data.value(QStringLiteral("tracks")).toArray();
+        tracks.reserve(arr.size());
+        for (const QJsonValue &v : arr) {
+            if (v.isObject()) {
+                tracks.append(enrichTrackMap(v.toObject()));
+            }
+        }
+        m_activePlaylist = detail;
+        m_activePlaylistTracks = tracks;
+        emit activePlaylistChanged();
+    }
+}
+
+void MusicCenterController::applyPlaylistDeleted(const QJsonObject &data)
+{
+    const QString id = data.value(QStringLiteral("id")).toString();
+    if (id.isEmpty()) {
+        return;
+    }
+
+    bool removed = false;
+    for (int i = m_playlists.size() - 1; i >= 0; --i) {
+        if (m_playlists.at(i).toMap().value(QStringLiteral("id")).toString() == id) {
+            m_playlists.removeAt(i);
+            removed = true;
+        }
+    }
+    if (removed) {
+        emit playlistsChanged();
+    }
+
+    if (m_activePlaylist.value(QStringLiteral("id")).toString() == id) {
+        m_activePlaylist.clear();
+        m_activePlaylistTracks.clear();
+        emit activePlaylistChanged();
+    }
+}
+
+void MusicCenterController::applyBackgroundCreated(const QJsonObject &data)
+{
+    const QString fileName = data.value(QStringLiteral("fileName")).toString();
+    if (fileName.isEmpty()) {
+        return;
+    }
+
+    QVariantMap item = data.toVariantMap();
+    item.insert(QStringLiteral("url"), m_config.backgroundUrl(fileName));
+
+    bool found = false;
+    for (int i = 0; i < m_backgrounds.size(); ++i) {
+        if (m_backgrounds.at(i).toMap().value(QStringLiteral("fileName")).toString() == fileName) {
+            m_backgrounds[i] = item;
+            found = true;
+            break;
+        }
+    }
+    if (!found) {
+        m_backgrounds.prepend(item);
+    }
+    emit backgroundsChanged();
 }
 
 void MusicCenterController::applyProgress(const QJsonObject &data)

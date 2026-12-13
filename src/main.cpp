@@ -82,7 +82,7 @@ int main(int argc, char *argv[])
     QGuiApplication app(argc, argv);
     app.setOrganizationName(QStringLiteral("MusicCenter"));
     app.setApplicationName(QStringLiteral("MusicCenterGUI"));
-    app.setApplicationVersion(QStringLiteral("1.0.0"));
+    app.setApplicationVersion(QStringLiteral("2.0.0"));
 
     QQuickStyle::setStyle(QStringLiteral("Basic"));
 

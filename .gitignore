@@ -3,3 +3,4 @@ host_bin/
 rpi_bin/
 qt/
 screenshots/
+dist/

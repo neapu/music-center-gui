@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Effects
 import QtQuick.Layouts
 import MusicCenter
 
@@ -8,42 +9,83 @@ Item {
     signal openVolume()
     signal openQueue()
 
+    readonly property real progressRatio: Backend.duration > 0 ? Math.max(0, Math.min(1, Backend.position / Backend.duration)) : 0
+
     implicitHeight: Theme.dp(74)
 
     GlassCard {
+        id: barCard
         anchors.fill: parent
         anchors.leftMargin: Theme.dp(14)
         anchors.rightMargin: Theme.dp(14)
         anchors.bottomMargin: Theme.dp(8)
         strong: true
         radius: Theme.dp(18)
-        clip: true
 
-        // Top thin dual-color progress bar inset within the flat top edge of the rounded card
-        Rectangle {
-            anchors.top: parent.top
-            anchors.left: parent.left
-            anchors.right: parent.right
-            anchors.leftMargin: Theme.dp(18)
-            anchors.rightMargin: Theme.dp(18)
-            height: Theme.dp(3)
-            radius: height / 2
-            color: Theme.sliderTrack
+        // Full-bar background progress fill masked cleanly to the card's rounded corners
+        Item {
+            id: progressSource
+            anchors.fill: parent
+            visible: false
+            layer.enabled: true
 
             Rectangle {
-                width: Backend.duration > 0 ? parent.width * Math.min(1, Backend.position / Backend.duration) : 0
-                height: parent.height
-                radius: parent.radius
-                color: Theme.accent
+                id: progressFill
+                anchors.top: parent.top
+                anchors.bottom: parent.bottom
+                anchors.left: parent.left
+                width: parent.width * root.progressRatio
+                color: Theme.accentSoftStrong
+                opacity: 0.72
+                Behavior on width { NumberAnimation { duration: 280; easing.type: Easing.OutCubic } }
+
+                // Subtle leading-edge indicator
+                Rectangle {
+                    visible: root.progressRatio > 0.002 && root.progressRatio < 0.998
+                    anchors.top: parent.top
+                    anchors.bottom: parent.bottom
+                    anchors.right: parent.right
+                    width: Math.max(1, Theme.dp(2))
+                    color: Theme.accent
+                    opacity: 0.4
+                }
             }
+        }
+
+        Rectangle {
+            id: barMask
+            anchors.fill: parent
+            radius: barCard.radius
+            visible: false
+            layer.enabled: true
+            layer.smooth: true
+        }
+
+        MultiEffect {
+            anchors.fill: parent
+            source: progressSource
+            maskEnabled: true
+            maskSource: barMask
+            maskThresholdMin: 0.5
+            maskSpreadAtMin: 1.0
+        }
+
+        // Crisp glass border above the progress fill
+        Rectangle {
+            anchors.fill: parent
+            radius: barCard.radius
+            color: "transparent"
+            border.color: Theme.glassBorder
+            border.width: Math.max(1, Theme.dp(1))
+            z: 2
         }
 
         RowLayout {
             anchors.fill: parent
             anchors.leftMargin: Theme.dp(12)
             anchors.rightMargin: Theme.dp(12)
-            anchors.topMargin: Theme.dp(3)
             spacing: Theme.dp(12)
+            z: 1
 
             // Cover + Title (tap to jump to Now Playing)
             Item {

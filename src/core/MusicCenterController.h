@@ -185,8 +185,15 @@ private slots:
 
 private:
     void applyPlayerState(const QJsonObject &data);
+    void applySyncMeta(const QJsonObject &data);
     void applyProgress(const QJsonObject &data);
     void applyCdStatus(const QJsonObject &data);
+    void applyMusicUpsert(const QJsonObject &data);
+    void applyMusicDeleted(const QJsonObject &data);
+    void applyPlaylistUpsert(const QJsonObject &data);
+    void applyPlaylistDeleted(const QJsonObject &data);
+    void applyBackgroundCreated(const QJsonObject &data);
+    void recordSyncRevision(const QJsonObject &msg);
     void rebuildSortedLibrary();
     void rebuildQueueItems();
     void syncCurrentCoverAndLyrics(bool forceLyricsReload = false);
@@ -200,6 +207,8 @@ private:
     QTimer m_sysRefreshTimer;
 
     bool m_wsConnected = false;
+    bool m_hasConnectedOnce = false;
+    qint64 m_lastSyncRevision = -1;
 
     // Player
     QString m_playerStatus = QStringLiteral("idle");

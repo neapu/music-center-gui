@@ -18,6 +18,9 @@
         "https_proxy": "http://192.168.6.2:7893",
         "no_proxy": "localhost,127.0.0.1,::1,192.168.*,*.cn,*.neapu.com"
     },
+    "runArgs": [
+        "--network=host"
+    ],
     "mounts": [
         "source=${localEnv:XDG_RUNTIME_DIR}/${localEnv:WAYLAND_DISPLAY},target=/tmp/xdg/wayland-0,type=bind",
         "source=/tmp/.X11-unix,target=/tmp/.X11-unix,type=bind",

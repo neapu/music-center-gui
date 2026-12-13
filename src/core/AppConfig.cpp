@@ -55,7 +55,7 @@ QUrl AppConfig::wsUrl() const
     } else {
         url.setScheme(QStringLiteral("ws"));
     }
-    url.setPath(QStringLiteral("/ws/player"));
+    url.setPath(QStringLiteral("/ws"));
     return url;
 }
 

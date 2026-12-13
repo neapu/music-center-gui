@@ -80,6 +80,11 @@ qt_add_resources(${EXE_NAME} "app_fonts"
         "${CMAKE_SOURCE_DIR}/assets/fonts/NotoSansCJK-Bold.ttc"
 )
 
+set_target_properties(${EXE_NAME} PROPERTIES
+    BUILD_RPATH "$ORIGIN/qt/lib"
+    INSTALL_RPATH "$ORIGIN/qt/lib"
+)
+
 target_link_libraries(${EXE_NAME} PRIVATE
     Qt6::Core
     Qt6::Gui
