@@ -286,7 +286,7 @@ fetch_and_verify_tarball() {
     local sha_url="$RESOLVED_SHA_URL"
 
     if [[ -z "$tar_url" ]]; then
-      local fallback_name="music-center-gui-${VERSION}-linux-aarch64.tar.gz"
+      local fallback_name="music-center-gui-linux-aarch64.tar.gz"
       local base_dl
       case "$SOURCE" in
         github) base_dl="https://github.com/${REPO}/releases/download/${VERSION}" ;;
@@ -345,15 +345,17 @@ install_release_atomic() {
   fi
 
   local release_ver="$VERSION"
-  if [[ -f "${top_dir}/VERSION" ]]; then
-    local manifest_ver
-    manifest_ver="$(grep -E '^VERSION=' "${top_dir}/VERSION" | head -n 1 | cut -d '=' -f 2- | tr -d '[:space:]' || true)"
-    if [[ -n "$manifest_ver" ]]; then
-      release_ver="$manifest_ver"
+  if [[ -z "$release_ver" || "$release_ver" == "latest" ]]; then
+    if [[ -f "${top_dir}/VERSION" ]]; then
+      local manifest_ver
+      manifest_ver="$(grep -E '^VERSION=' "${top_dir}/VERSION" | head -n 1 | cut -d '=' -f 2- | tr -d '[:space:]' || true)"
+      if [[ -n "$manifest_ver" && "$manifest_ver" != "untagged" ]]; then
+        release_ver="$manifest_ver"
+      fi
     fi
   fi
   if [[ -z "$release_ver" || "$release_ver" == "latest" ]]; then
-    release_ver="$(basename "$top_dir")"
+    release_ver="$(date -u +%Y%m%d-%H%M%S)"
   fi
   INSTALLED_VERSION="$release_ver"
 

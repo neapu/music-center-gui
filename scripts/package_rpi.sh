@@ -75,9 +75,7 @@ resolve_qt_target_dir() {
 
 if [[ -z "$VERSION" ]]; then
   if git -C "$WORKDIR" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
-    VERSION="$(git -C "$WORKDIR" describe --tags --always 2>/dev/null || echo "v1.0.0")"
-  else
-    VERSION="v1.0.0"
+    VERSION="$(git -C "$WORKDIR" describe --tags --exact-match 2>/dev/null || true)"
   fi
 fi
 
@@ -112,7 +110,11 @@ done
 STAGE_BASE="$(mktemp -d)"
 trap 'rm -rf "$STAGE_BASE"' EXIT
 
-ARCHIVE_NAME="${PKG_PREFIX}-${VERSION}-linux-aarch64"
+if [[ -n "$VERSION" ]]; then
+  ARCHIVE_NAME="${PKG_PREFIX}-${VERSION}-linux-aarch64"
+else
+  ARCHIVE_NAME="${PKG_PREFIX}-linux-aarch64"
+fi
 STAGE_DIR="${STAGE_BASE}/${ARCHIVE_NAME}"
 mkdir -p "${STAGE_DIR}/qt/lib" "${STAGE_DIR}/qt/plugins" "${STAGE_DIR}/qt/qml"
 
@@ -166,7 +168,7 @@ if git -C "$WORKDIR" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
 fi
 
 cat > "${STAGE_DIR}/VERSION" <<EOF
-VERSION=${VERSION}
+VERSION=${VERSION:-untagged}
 GIT_SHA=${GIT_SHA}
 QT_VERSION=${QT_VERSION}
 ARCH=aarch64
@@ -314,15 +316,15 @@ echo ""
 echo "============================================================"
 echo "  Music Center GUI Release 打包完成！"
 echo "============================================================"
-echo "  版本号:       ${VERSION} (${GIT_SHA})"
+echo "  版本号:       ${VERSION:-untagged} (${GIT_SHA})"
 echo "  原始 Qt 目录: ${RAW_QT_SIZE}"
 echo "  裁剪后展开:   ${STAGE_SIZE}（含 43M 主程序与内嵌中文字体）"
 echo "  最终压缩包:   ${TARBALL} (${TAR_SIZE})"
 echo "  校验文件:     ${CHECKSUM}"
 echo ""
 echo "  上传 GitHub Release 示例:"
-echo "    gh release create ${VERSION} \\"
+echo "    gh release create ${VERSION:-v1.0.0} \\"
 echo "      \"${TARBALL}\" \\"
 echo "      \"${CHECKSUM}\" \\"
-echo "      --title \"Music Center GUI ${VERSION}\""
+echo "      --title \"Music Center GUI ${VERSION:-v1.0.0}\""
 echo "============================================================"
