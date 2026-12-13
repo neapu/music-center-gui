@@ -54,6 +54,7 @@ ssh "${SSH_OPTS[@]}" "$RPI_HOST" "
         pkill -9 -x \"\$PROC_COMM\" 2>/dev/null || true
     fi
     cd $REMOTE_DIR
+    export MUSIC_CENTER_URL=http://localhost:7458
     export LD_LIBRARY_PATH=\"\$PWD/qt/lib\${LD_LIBRARY_PATH:+:\$LD_LIBRARY_PATH}\"
     export QT_PLUGIN_PATH=\"\$PWD/qt/plugins\"
     export QML_IMPORT_PATH=\"\$PWD/qt/qml\"

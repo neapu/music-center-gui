@@ -5,7 +5,7 @@ set -e
 WORKDIR="$(cd "$(dirname "$0")/.." && pwd)"
 
 MIRROR="https://mirrors.aliyun.com/qt"
-MODULES=("qtshadertools" "qtlanguageserver" "qtdeclarative")
+MODULES=("qtshadertools" "qtlanguageserver" "qtdeclarative" "qtwebsockets" "qtsvg")
 QT_VERSION="6.12.1"
 QT_SERIES="6.12"
 BASE_URL="$MIRROR/official_releases/qt/${QT_SERIES}/${QT_VERSION}/submodules/"
